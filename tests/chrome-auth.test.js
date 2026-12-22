@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { buildAuth, connectToExistingChrome } = require('../scripts/chrome_auth');
+const { findOrOpenDeepSeekPage } = require('../scripts/deepseek_chrome_auth');
 
 test('buildAuth preserves the original DeepSeek credential format', () => {
   const auth = buildAuth({
@@ -63,4 +64,23 @@ test('connectToExistingChrome attaches to the current stable Chrome without laun
     defaultViewport: null,
     handleDevToolsAsPage: true,
   });
+});
+
+test('DeepSeek authorization reuses an existing DeepSeek tab in the current browser', async () => {
+  const existingPage = { url: () => 'https://chat.deepseek.com/', broughtToFront: false,
+    async bringToFront() { this.broughtToFront = true; } };
+  const browser = { async pages() { return [existingPage]; },
+    async newPage() { assert.fail('Should reuse the existing DeepSeek tab'); } };
+  const page = await findOrOpenDeepSeekPage(browser);
+  assert.equal(page, existingPage);
+  assert.equal(page.broughtToFront, true);
+});
+
+test('DeepSeek authorization opens its site in the same browser when no DeepSeek tab exists', async () => {
+  let created = false;
+  const page = { navigatedTo: '', async goto(url) { this.navigatedTo = url; }, async bringToFront() {} };
+  const browser = { async pages() { return []; }, async newPage() { created = true; return page; } };
+  assert.equal(await findOrOpenDeepSeekPage(browser), page);
+  assert.equal(created, true);
+  assert.equal(page.navigatedTo, 'https://chat.deepseek.com/');
 });

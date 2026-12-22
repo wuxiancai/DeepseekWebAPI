@@ -39,7 +39,7 @@ function ask(question) {
 function openDefaultBrowser(url) {
   let command;
   let args;
-  if (process.platform === 'darwin') [command, args] = ['open', [url]];
+  if (process.platform === 'darwin') [command, args] = ['open', ['-a', 'Google Chrome', url]];
   else if (process.platform === 'win32') [command, args] = ['cmd', ['/c', 'start', '', url]];
   else [command, args] = ['xdg-open', [url]];
   const child = spawn(command, args, { detached: true, stdio: 'ignore' });
@@ -83,17 +83,22 @@ async function readPageState(page) {
 }
 
 async function main() {
-  console.log('[auth] Reusing your existing Google Chrome profile. No extension or separate browser is required.');
-  console.log('[auth] Opening Chrome remote-debugging settings.');
-  openDefaultBrowser('chrome://inspect/#remote-debugging');
-  console.log('\n[auth] In Chrome, enable “Allow remote debugging for this browser instance”.');
-  await ask('[auth] After enabling it, press Enter here. Chrome will then ask you to approve the connection: ');
-
   let browser;
   let cdp;
   try {
+    console.log('[auth] Reusing your already-open Google Chrome session. No extension or separate browser is required.');
     console.log('[auth] Requesting permission to connect to the existing Chrome session…');
-    browser = await connectToExistingChrome(puppeteer);
+    try {
+      browser = await connectToExistingChrome(puppeteer);
+    } catch (initialError) {
+      console.log(`[auth] Could not attach to the current Chrome session: ${String(initialError?.message || initialError).split('\n')[0]}`);
+      console.log('[auth] Opening Chrome remote-debugging settings.');
+      openDefaultBrowser('chrome://inspect/#remote-debugging');
+      console.log('[auth] In the already-open Chrome, enable “Allow remote debugging for this browser instance” if it is off.');
+      await ask('[auth] After enabling it, press Enter here. Chrome may then ask you to approve the connection: ');
+      console.log('[auth] Retrying connection to the existing Chrome session…');
+      browser = await connectToExistingChrome(puppeteer);
+    }
     console.log('[auth] Connected to the existing Chrome session.');
 
     const page = await findOrOpenDeepSeekPage(browser);
@@ -103,7 +108,7 @@ async function main() {
     cdp.on('Network.requestWillBeSentExtraInfo', event => requestHeaders.push(event.headers || {}));
     await cdp.send('Network.enable');
 
-    console.log('[auth] DeepSeek is open in your existing browser.');
+    console.log('[auth] DeepSeek is open in your existing browser. An existing DeepSeek tab is reused; otherwise a tab is opened in this same browser.');
     console.log('[auth] IMPORTANT: use the NEW DeepSeek account for this account file. If this tab is still signed in to your first account, sign out first, then sign in to the new account. Send one short message (for example: ok) so DeepSeek initializes the session.');
     await ask('[auth] When the page is ready, press Enter here to capture the session: ');
 
@@ -132,7 +137,7 @@ async function main() {
   }
 }
 
-module.exports = { outputPathFromArgs };
+module.exports = { outputPathFromArgs, findOrOpenDeepSeekPage, readPageState };
 
 if (require.main === module) {
   main().then(() => {

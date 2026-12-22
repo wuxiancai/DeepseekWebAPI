@@ -20,6 +20,10 @@ test('macOS menu-bar app is built as part of the DeepseekWebAPI repository', () 
   assert.match(source, /deepseek-reasoner/);
   assert.match(source, /scripts\/deepseek_chrome_auth\.js/);
   assert.match(source, /task\.arguments = \["scripts\/deepseek_chrome_auth\.js", "--output", destination\.path\]/);
+  assert.match(source, /复用当前已打开的 Google Chrome/);
+  assert.match(source, /guard hasValidAuthFile\(activeAccountPath\)/);
+  assert.match(source, /需重新登录/);
+  assert.match(source, /DeepSeek 网页版 Token \+ Cookie 凭据/);
   assert.match(source, /DEEPSEEK_AUTH_PATH/);
   assert.match(source, /hasValidAuthFile\(self\.pendingAccountPath\)/);
   assert.match(source, /authOutputBuffer\.contains\("When the page is ready, press Enter"\)/);
@@ -39,5 +43,9 @@ test('macOS menu-bar app is built as part of the DeepseekWebAPI repository', () 
 test('Chrome account authorization exits after saving and tells users to sign into the new account', () => {
   const source = fs.readFileSync(path.join(ROOT, 'scripts/deepseek_chrome_auth.js'), 'utf8');
   assert.match(source, /sign out first, then sign in to the new account/i);
+  assert.match(source, /Reusing your already-open Google Chrome session/);
+  assert.match(source, /No extension or separate browser is required/);
+  assert.match(source, /An existing DeepSeek tab is reused/);
+  assert.doesNotMatch(source, /puppeteer\.launch\(/);
   assert.match(source, /process\.stdout\.write\('', \(\) => process\.exit\(code\)\)/);
 });

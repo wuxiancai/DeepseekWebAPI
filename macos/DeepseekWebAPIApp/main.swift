@@ -78,11 +78,16 @@ final class ServiceController: ObservableObject {
         let fm = FileManager.default
         var found: [AccountFile] = []
         let legacy = projectRoot.appendingPathComponent("deepseek-auth.json")
-        if fm.fileExists(atPath: legacy.path) { found.append(AccountFile(name: "DeepSeek 一号账号（现有登录）", path: legacy.path)) }
+        if fm.fileExists(atPath: legacy.path) {
+            let valid = hasValidAuthFile(legacy.path)
+            found.append(AccountFile(name: valid ? "DeepSeek 一号账号" : "DeepSeek 一号账号（需重新登录）", path: legacy.path, isValid: valid))
+        }
         let directory = projectRoot.appendingPathComponent("data/accounts", isDirectory: true)
         if let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
             for file in files.filter({ $0.pathExtension.lowercased() == "json" }).sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-                found.append(AccountFile(name: file.deletingPathExtension().lastPathComponent, path: file.path))
+                let valid = hasValidAuthFile(file.path)
+                let baseName = file.deletingPathExtension().lastPathComponent
+                found.append(AccountFile(name: valid ? baseName : "\(baseName)（需重新登录）", path: file.path, isValid: valid))
             }
         }
         accounts = found
@@ -151,6 +156,9 @@ final class ServiceController: ObservableObject {
         guard process?.isRunning != true else { return }
         guard !activeAccountPath.isEmpty, FileManager.default.fileExists(atPath: activeAccountPath) else {
             statusText = "没有可用账号，请先登录 DeepSeek"; return
+        }
+        guard hasValidAuthFile(activeAccountPath) else {
+            statusText = "当前账号不是 DeepSeek 网页会话凭据，请重新登录 DeepSeek"; return
         }
         Task {
             terminateOrphanedManagedServerIfNeeded()
@@ -287,15 +295,18 @@ final class ServiceController: ObservableObject {
     func beginLogin() {
         let alert = NSAlert()
         alert.messageText = "添加 DeepSeek 账号"
-        alert.informativeText = "设置账号名称。随后会在此菜单栏窗口中引导你完成现有 Chrome 授权流程。"
+        alert.informativeText = "设置账号名称。随后将复用当前已打开的 Google Chrome 和其中的 DeepSeek 网页登录状态；不会安装扩展，也不会启动独立浏览器。"
         alert.addButton(withTitle: "继续登录"); alert.addButton(withTitle: "取消")
-        let field = NSTextField(string: "DeepSeek-账号\(accounts.count + 1)")
+        let directory = projectRoot.appendingPathComponent("data/accounts", isDirectory: true)
+        let existingFiles = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        var nextNumber = existingFiles.filter { $0.pathExtension.lowercased() == "json" }.count + 1
+        while FileManager.default.fileExists(atPath: directory.appendingPathComponent("DeepSeek-账号\(nextNumber).json").path) { nextNumber += 1 }
+        let field = NSTextField(string: "DeepSeek-账号\(nextNumber)")
         field.frame = NSRect(x: 0, y: 0, width: 260, height: 24); alert.accessoryView = field
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "[^\\p{L}\\p{N}_-]", with: "-", options: .regularExpression)
         guard !name.isEmpty else { return }
-        let directory = projectRoot.appendingPathComponent("data/accounts", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent("\(name).json")
         guard !FileManager.default.fileExists(atPath: destination.path) else { statusText = "账号名称已存在，请更换名称"; return }
@@ -420,7 +431,7 @@ final class ServiceController: ObservableObject {
     }
 }
 
-struct AccountFile: Identifiable, Hashable { var id: String { path }; let name: String; let path: String }
+struct AccountFile: Identifiable, Hashable { var id: String { path }; let name: String; let path: String; let isValid: Bool }
 
 struct MenuPanel: View {
     @ObservedObject var service: ServiceController
@@ -448,6 +459,10 @@ struct MenuPanel: View {
                 Picker("当前账号", selection: Binding(get: { service.activeAccountPath }, set: { service.selectAccount($0) })) {
                     ForEach(service.accounts) { account in Text(account.name).tag(account.path) }
                 }.labelsHidden().frame(maxWidth: .infinity)
+                if let selected = service.accounts.first(where: { $0.path == service.activeAccountPath }), !selected.isValid {
+                    Text("该文件不是 DeepSeek 网页版 Token + Cookie 凭据，不能用于 API。文件已保留；请重新登录，或确认后手动删除。")
+                        .font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Button { service.beginLogin() } label: { Label("重新登录 / 添加账号", systemImage: "person.badge.key") }
             Button(role: .destructive) { service.deleteSelectedAccount() } label: {
