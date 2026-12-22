@@ -41,6 +41,38 @@ const DS_FETCH_TIMEOUT_MS = envNumber('DEEPSEEK_FETCH_TIMEOUT_MS', 60000, 1000);
 // than a minute, so the stream is bounded by inactivity instead of total time.
 const DS_STREAM_IDLE_TIMEOUT_MS = envNumber('DEEPSEEK_STREAM_IDLE_TIMEOUT_MS', DS_FETCH_TIMEOUT_MS, 1000);
 const DS_STREAM_MAX_MS = envNumber('DEEPSEEK_STREAM_MAX_MS', 10 * 60 * 1000, 1000);
+// Minimal request diagnostics are stored outside the project and never include
+// request bodies, prompts, cookies, tokens, authorization headers or account IDs.
+const DIAGNOSTICS_PATH = process.env.DEEPSEEK_DIAGNOSTICS_PATH
+    || path.join(os.homedir(), 'Library', 'Logs', 'DeepseekWebAPI', 'requests.jsonl');
+const DIAGNOSTICS_MAX_BYTES = 5 * 1024 * 1024;
+function writeRequestDiagnostic(entry, outputPath = DIAGNOSTICS_PATH) {
+    const safe = {
+        timestamp: new Date().toISOString(),
+        request_id: String(entry.request_id || ''),
+        method: String(entry.method || ''),
+        path: String(entry.path || ''),
+        model: String(entry.model || ''),
+        stream: Boolean(entry.stream),
+        http_status: Number.isFinite(entry.http_status) ? entry.http_status : null,
+        upstream_http_status: Number.isFinite(entry.upstream_http_status) ? entry.upstream_http_status : null,
+        duration_ms: Number.isFinite(entry.duration_ms) ? entry.duration_ms : null,
+        error_type: String(entry.error_type || ''),
+        error_name: String(entry.error_name || ''),
+    };
+    try {
+        fs.mkdirSync(path.dirname(outputPath), { recursive: true, mode: 0o700 });
+        try {
+            if (fs.statSync(outputPath).size >= DIAGNOSTICS_MAX_BYTES) {
+                fs.renameSync(outputPath, `${outputPath}.1`);
+            }
+        } catch (error) { if (error.code !== 'ENOENT') throw error; }
+        fs.appendFileSync(outputPath, `${JSON.stringify(safe)}\n`, { mode: 0o600 });
+        fs.chmodSync(outputPath, 0o600);
+    } catch (error) {
+        console.error(`[DS-API] Could not write request diagnostics: ${error.message}`);
+    }
+}
 // While a streamed request has nothing to send yet (a tool turn is buffered,
 // or DeepSeek is slow to start), an SSE comment is written after this much
 // silence so clients and proxies do not drop the idle connection.
@@ -2718,6 +2750,10 @@ const server = http.createServer(async (req, res) => {
             requestAbort.abort(new Error('client disconnected'));
         });
         const requestStartedAt = Date.now();
+        const diagnostic = {
+            request_id: crypto.randomUUID(), method: req.method, path: url.pathname,
+            model: '', stream: false, upstream_http_status: null, error_type: '', error_name: '',
+        };
         const deadlineHit = () => Date.now() - requestStartedAt > REQUEST_DEADLINE_MS;
         let activeSession = null;
         let activeAgentId = null;
@@ -2727,6 +2763,7 @@ const server = http.createServer(async (req, res) => {
         // Error response in the client's protocol: a JSON error while nothing
         // was streamed, an in-stream error event once the stream has started.
         const respondError = (status, error, headers = {}) => {
+            diagnostic.error_type = String(error?.type || '');
             if (live) { live.fail(status, error, headers); return; }
             if (res.headersSent) { if (!res.writableEnded) res.end(); return; }
             res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
@@ -2757,6 +2794,8 @@ const server = http.createServer(async (req, res) => {
             const tools = Array.isArray(params.tools) ? params.tools : [];
             const stream = params.stream === true;
             const requestedModel = String(params.model || 'deepseek-chat').toLowerCase();
+            diagnostic.model = requestedModel;
+            diagnostic.stream = stream;
             if (!isKnownModel(requestedModel)) {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: { message: `Unknown model: ${requestedModel}`, type: 'invalid_model', supported_models: SUPPORTED_MODEL_IDS, model_capabilities_url: '/v1/model-capabilities' } }));
@@ -2885,10 +2924,14 @@ const server = http.createServer(async (req, res) => {
                     throwIfAborted(requestAbort.signal);
                     try {
                         const call = await askDeepSeekStream(promptText, agentId, requestedModel, freshPrompt, session, requestAbort.signal, callAttachments);
+                        diagnostic.upstream_http_status = call.resp?.status ?? 200;
                         remoteTouched = true;
                         lastAccount = call.account;
                         return call;
                     } catch (error) {
+                        if (Number.isFinite(Number(error?.status))) diagnostic.upstream_http_status = Number(error.status);
+                        diagnostic.error_type = String(error?.type || diagnostic.error_type || '');
+                        diagnostic.error_name = String(error?.name || 'Error');
                         const failedAccountId = session.accountId;
                         if (!isAccountLevelError(error) || attempt + 1 >= accounts.length
                             || !hasOtherReadyAccount(failedAccountId) || requestAbort.signal.aborted || deadlineHit()) {
@@ -3286,6 +3329,9 @@ const server = http.createServer(async (req, res) => {
             console.log(`${agentTag} ${stream ? 'Streamed' : 'Response'} ${apiMode} (tool=${!!toolCall}, ${Date.now() - startTime}ms, ${fullContent.length} chars)`);
         } catch (e) {
             console.log('[DS-API] Error:', e.message);
+            diagnostic.error_type = String(e?.type || (isTimeoutError(e) ? 'request_timeout' : 'server_error'));
+            diagnostic.error_name = String(e?.name || 'Error');
+            if (Number.isFinite(Number(e?.status))) diagnostic.upstream_http_status = Number(e.status);
             // If DeepSeek accepted a completion, the remote chat may now hold a
             // turn the client never saw. Errors before that (PoW, chat
             // creation, throttling) leave the chat intact for the next request.
@@ -3309,6 +3355,10 @@ const server = http.createServer(async (req, res) => {
                 } : {}),
             }, headers);
         } finally {
+            diagnostic.http_status = res.statusCode;
+            diagnostic.duration_ms = Date.now() - requestStartedAt;
+            if (!diagnostic.error_type && res.statusCode >= 400) diagnostic.error_type = 'http_error';
+            writeRequestDiagnostic(diagnostic);
             if (keepAliveTimer) clearInterval(keepAliveTimer);
             if (lockedSession) lockedSession.busy = false;
             inFlight--;
@@ -3471,6 +3521,7 @@ module.exports = {
         isLoopbackHost,
         normalizeOrigin,
         isBrowserOriginAllowed,
+        writeRequestDiagnostic,
         setCorsResponseHeaders,
         markContextCompacted,
         CONTEXT_COMPACTED_HEADER,

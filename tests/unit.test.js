@@ -99,6 +99,26 @@ test('doctor reports auth problems without requiring Chrome or network', () => {
   assert.match(res.stdout + res.stderr, /cookie missing/i);
 });
 
+test('request diagnostics persist only allowlisted metadata with private file permissions', () => {
+  const dir = tmpdir();
+  const output = path.join(dir, 'logs', 'requests.jsonl');
+  serverInternals.writeRequestDiagnostic({
+    request_id: 'req-test', method: 'POST', path: '/v1/responses',
+    model: 'deepseek-reasoner', stream: true, http_status: 502,
+    upstream_http_status: 500, duration_ms: 1234, error_type: 'server_error',
+    prompt: 'must not be written', cookie: 'secret-cookie', token: 'secret-token',
+  }, output);
+  const line = fs.readFileSync(output, 'utf8').trim();
+  const record = JSON.parse(line);
+  assert.equal(record.request_id, 'req-test');
+  assert.equal(record.upstream_http_status, 500);
+  assert.equal(record.duration_ms, 1234);
+  assert.equal('prompt' in record, false);
+  assert.equal('cookie' in record, false);
+  assert.equal('token' in record, false);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(output).mode & 0o777, 0o600);
+});
+
 test('chrome auth attaches to the existing Chrome session without launching a profile', () => {
   const source = fs.readFileSync(path.join(ROOT, 'scripts/deepseek_chrome_auth.js'), 'utf8');
   assert.match(source, /connectToExistingChrome\(puppeteer\)/);
