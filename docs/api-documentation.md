@@ -1,8 +1,8 @@
-# FreeDeepseekAPI — API Reference
+# DeepseekWebAPI — API Reference
 
 ## Overview
 
-FreeDeepseekAPI exposes the **DeepSeek Web chat** (`chat.deepseek.com`) as local
+DeepseekWebAPI exposes the **DeepSeek Web chat** (`chat.deepseek.com`) as local
 OpenAI- and Anthropic-compatible endpoints. Agents and SDKs (Hermes, Cline,
 Claude Code, OpenCode, Open WebUI, the OpenAI SDK, custom scripts) can use the
 web model with tool calling, streaming, reasoning output and per-agent
@@ -18,7 +18,7 @@ sessions.
 
 ```
 ┌──────────────┐  POST /v1/chat/completions   ┌────────────────────┐
-│ Agent / SDK  │  POST /v1/messages           │  FreeDeepseekAPI   │
+│ Agent / SDK  │  POST /v1/messages           │  DeepseekWebAPI   │
 │ (client)     │  POST /v1/responses          │  (Node.js, :9655)  │
 │              │ ───────────────────────────► │                    │
 │              │ ◄─────────────────────────── │  sessions, tools,  │
@@ -281,7 +281,7 @@ messages, after 2 hours, or once it holds more than `DEEPSEEK_MAX_SESSION_CHARS`
 characters. The full prompt sent to a fresh chat is bounded by
 `DEEPSEEK_MAX_PROMPT_CHARS` (default 80 000): the start of the system prompt,
 the tool manual, the start of the task and the latest turns are kept; the
-middle is replaced by `[Earlier context compacted by FreeDeepseekAPI]` and the
+middle is replaced by `[Earlier context compacted by DeepseekWebAPI]` and the
 response carries `X-FreeDeepseek-Context-Compacted: true` (on streamed responses
 only when the compaction happened before the first event was sent).
 

@@ -1,7 +1,7 @@
-# systemd unit for running FreeDeepseekAPI as a permanent service on a VPS.
+# systemd unit for running DeepseekWebAPI as a permanent service on a VPS.
 # Install steps: README → "Постоянный сервис на VPS (systemd)".
 [Unit]
-Description=FreeDeepseekAPI (OpenAI/Anthropic-compatible proxy for DeepSeek Web)
+Description=DeepseekWebAPI (OpenAI/Anthropic-compatible proxy for DeepSeek Web)
 After=network-online.target
 Wants=network-online.target
 
@@ -9,16 +9,16 @@ Wants=network-online.target
 Type=simple
 User=freedeepseek
 Group=freedeepseek
-WorkingDirectory=/opt/FreeDeepseekAPI
+WorkingDirectory=/opt/DeepseekWebAPI
 Environment=NODE_ENV=production
 Environment=NON_INTERACTIVE=1
 Environment=HOST=127.0.0.1
 Environment=PORT=9655
-Environment=DEEPSEEK_AUTH_PATH=/etc/free-deepseek-api/deepseek-auth.json
-Environment=PROXY_API_KEY_FILE=/etc/free-deepseek-api/proxy-api-key
+Environment=DEEPSEEK_AUTH_PATH=/etc/deepseek-web-api/deepseek-auth.json
+Environment=PROXY_API_KEY_FILE=/etc/deepseek-web-api/proxy-api-key
 Environment=REQUIRE_PROXY_API_KEY=1
 # Optional overrides (HOST, DEEPSEEK_* settings); later values win.
-EnvironmentFile=-/etc/free-deepseek-api/env
+EnvironmentFile=-/etc/deepseek-web-api/env
 ExecStart=/usr/bin/env node server.js
 Restart=on-failure
 RestartSec=5

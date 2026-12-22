@@ -99,16 +99,13 @@ test('doctor reports auth problems without requiring Chrome or network', () => {
   assert.match(res.stdout + res.stderr, /cookie missing/i);
 });
 
-test('chrome auth prints actionable OS instructions when Chrome is missing', () => {
-  const dir = tmpdir();
-  const fakeChrome = path.join(dir, 'missing-chrome');
-  const res = runNode(['scripts/deepseek_chrome_auth.js'], { env: { CHROME_PATH: fakeChrome } });
-  assert.notEqual(res.status, 0);
-  const out = res.stdout + res.stderr;
-  assert.match(out, /Windows/i);
-  assert.match(out, /macOS/i);
-  assert.match(out, /Linux/i);
-  assert.match(out, /CHROME_PATH/i);
+test('chrome auth attaches to the existing Chrome session without launching a profile', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'scripts/deepseek_chrome_auth.js'), 'utf8');
+  assert.match(source, /connectToExistingChrome\(puppeteer\)/);
+  assert.match(source, /chrome:\/\/inspect\/#remote-debugging/);
+  assert.match(source, /browser\?\.disconnect\(\)/);
+  assert.doesNotMatch(source, /--user-data-dir/);
+  assert.doesNotMatch(source, /Chrome for Testing/);
 });
 
 test('chrome extension manifest only declares icon files that exist', () => {
@@ -1010,13 +1007,13 @@ test('an account cooldown without a ready alternative keeps the sticky chat', (t
 });
 
 test('systemd unit runs unprivileged, non-interactive and fail-closed', () => {
-  const unit = fs.readFileSync(path.join(ROOT, 'deploy', 'free-deepseek-api.service'), 'utf8');
+  const unit = fs.readFileSync(path.join(ROOT, 'deploy', 'deepseek-web-api.service'), 'utf8');
   assert.match(unit, /^User=freedeepseek$/m);
   assert.doesNotMatch(unit, /^User=root$/m);
   assert.match(unit, /^Environment=NON_INTERACTIVE=1$/m);
   assert.match(unit, /^Environment=HOST=127\.0\.0\.1$/m);
   assert.match(unit, /^Environment=REQUIRE_PROXY_API_KEY=1$/m);
-  assert.match(unit, /^Environment=PROXY_API_KEY_FILE=\/etc\/free-deepseek-api\/proxy-api-key$/m);
+  assert.match(unit, /^Environment=PROXY_API_KEY_FILE=\/etc\/deepseek-web-api\/proxy-api-key$/m);
   assert.match(unit, /^NoNewPrivileges=true$/m);
   assert.match(unit, /^ProtectSystem=strict$/m);
   assert.match(unit, /^Restart=on-failure$/m);

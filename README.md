@@ -1,11 +1,11 @@
-# FreeDeepseekAPI
+# DeepseekWebAPI
 
 <p align="center">
   <strong>Локальный OpenAI-compatible API proxy для DeepSeek Web Chat</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ForgetMeAI/FreeDeepseekAPI/blob/main/LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/license-MIT-green.svg" /></a>
+  <a href="https://github.com/ForgetMeAI/DeepseekWebAPI/blob/main/LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/license-MIT-green.svg" /></a>
   <img alt="Node.js 18 plus" src="https://img.shields.io/badge/node-18%2B-339933.svg" />
   <img alt="No npm dependencies" src="https://img.shields.io/badge/dependencies-0-blue.svg" />
   <img alt="OpenAI compatible" src="https://img.shields.io/badge/OpenAI-compatible-111111.svg" />
@@ -20,7 +20,7 @@
   <a href="#-open-webui">Open WebUI</a>
 </p>
 
-FreeDeepseekAPI поднимает локальный API-сервер для **DeepSeek Web Chat** (`chat.deepseek.com`) и позволяет подключать DeepSeek Web к Open WebUI, LiteLLM, Hermes, Claude Code, OpenAI SDK-style клиентам и другим OpenAI-compatible инструментам.
+DeepseekWebAPI поднимает локальный API-сервер для **DeepSeek Web Chat** (`chat.deepseek.com`) и позволяет подключать DeepSeek Web к Open WebUI, LiteLLM, Hermes, Claude Code, OpenAI SDK-style клиентам и другим OpenAI-compatible инструментам.
 
 Проект работает через ваш обычный залогиненный аккаунт DeepSeek в отдельном Chrome-профиле. Локальный сервер принимает API-запросы, а дальше сам ходит в DeepSeek Web через сохранённую browser-сессию.
 
@@ -82,29 +82,56 @@ ForgetMeAI: https://t.me/forgetmeai
 - **Model capabilities:** `GET /v1/model-capabilities` с alias → real web mode
 - **Agent sessions:** отдельная DeepSeek-сессия на `user` / agent id
 - **Session recovery:** авто-сброс устаревших chains/sessions
-- **Zero dependencies:** Node.js 18+ для proxy (для `npm run auth` нужен Node.js 22+), без npm-зависимостей
+- **Dependencies:** proxy core без npm-зависимостей; авторизация использует `puppeteer-core` и Google Chrome 144+; требуется Node.js 18+
 
 ---
 
 ## ⚡ Быстрый старт
 
 ```bash
-git clone https://github.com/ForgetMeAI/FreeDeepseekAPI.git
-cd FreeDeepseekAPI
+git clone https://github.com/ForgetMeAI/DeepseekWebAPI.git
+cd DeepseekWebAPI
 npm run auth
 npm start
 ```
 
-`npm run auth` открывает меню авторизации:
+### macOS 菜单栏应用
 
-1. выберите пункт `1`;
-2. войдите в DeepSeek в отдельном Chrome-профиле;
-3. отправьте короткое сообщение вроде `ok`;
-4. вернитесь в терминал и нажмите Enter.
+在 macOS 上可直接从本仓库构建原生菜单栏应用（GUI 与 API 属于同一个项目）：
 
-> `npm run auth` использует встроенный в Node.js WebSocket, поэтому ему нужен
-> Node.js 22+. Сам proxy работает на Node.js 18+; на старом Node импортируйте
-> готовый `deepseek-auth.json` через `npm run auth:import`.
+```bash
+npm run build:macos
+npm run install:macos
+```
+
+菜单栏应用可启动、停止和重启本地 API，查看运行状态与日志，选择当前 DeepSeek
+账号，并通过“重新登录 / 添加账号”把新的网页登录凭据保存为独立账号文件。
+账号文件保存在 `data/accounts/`，权限为仅当前用户可读写；原有
+`deepseek-auth.json` 会继续保留并可作为现有账号使用。切换账号会重启由菜单栏
+应用管理的 API 进程，Codex 的 API 地址和模型配置无需修改。
+菜单栏还提供“删除当前账号”：确认后会删除对应认证文件；若删除的是当前正在使用的账号，
+应用会自动切换到剩余账号并重启 API；如果没有剩余账号则停止 API。由终端或其他进程
+管理的 API 必须先停止，才能删除当前选中的账号，避免服务继续使用内存中的旧凭据。
+
+首次构建需要 Xcode Command Line Tools、Swift 和 Node.js。应用默认只监听
+`127.0.0.1`。如果 API 已由终端或其他进程启动，菜单栏应用只显示其状态，
+不会擅自终止不归它管理的进程；请先在原启动终端停止服务，再从菜单栏应用启动。
+
+`npm run auth` открывает меню авторизации. Выберите пункт `1`, чтобы подключить
+уже запущенный Google Chrome и использовать его текущую DeepSeek-сессию:
+
+1. В открывшейся вкладке Chrome включите Remote Debugging.
+2. Вернитесь в терминал и нажмите Enter.
+3. В появившемся окне Chrome разрешите подключение.
+4. Если вкладка DeepSeek ещё не открыта, программа откроет её в этом же профиле.
+5. При необходимости войдите в DeepSeek, отправьте короткое сообщение вроде
+   `ok`, затем вернитесь в терминал и нажмите Enter.
+
+Расширение браузера и отдельный профиль Chrome не нужны. Требуется Google
+Chrome 144 или новее. Подключение использует официальный механизм Remote
+Debugging Chrome; пока оно активно, Chrome показывает предупреждение об
+управлении браузером. Разрешайте подключение только доверенным программам:
+оно предоставляет доступ к данным открытого профиля, включая cookies.
 
 `npm start` показывает меню запуска:
 
@@ -153,39 +180,29 @@ Browser-запросы разрешены с loopback-origin. Если UI отк
 ## 🪟 Windows запуск
 
 ```powershell
-git clone https://github.com/ForgetMeAI/FreeDeepseekAPI.git
-cd FreeDeepseekAPI
+git clone https://github.com/ForgetMeAI/DeepseekWebAPI.git
+cd DeepseekWebAPI
 npm run auth
 npm start
 ```
 
-Если Chrome установлен нестандартно, явно укажите путь:
-
-```powershell
-$env:CHROME_PATH="C:\Program Files\Google\Chrome\Application\chrome.exe"
-npm run auth
-```
-
-Если Chrome не найден, `npm run auth` теперь печатает готовые инструкции для Windows/macOS/Linux вместо загадочного stack trace.
+Авторизация требует установленный Google Chrome 144+ и включённый Remote
+Debugging в `chrome://inspect/#remote-debugging`. `CHROME_PATH` не используется:
+программа подключается к текущему профилю Chrome, а не запускает другой браузер.
 
 ---
 
 ## 🐧 Linux / Chromium запуск
 
 ```bash
-git clone https://github.com/ForgetMeAI/FreeDeepseekAPI.git
-cd FreeDeepseekAPI
-CHROME_PATH=$(which chromium) npm run auth
+git clone https://github.com/ForgetMeAI/DeepseekWebAPI.git
+cd DeepseekWebAPI
+npm run auth
 npm start
 ```
 
-Если Chromium называется иначе:
-
-```bash
-CHROME_PATH=$(which chromium-browser) npm run auth
-# или
-CHROME_PATH=$(which google-chrome) npm run auth
-```
+Для автоматического подключения требуется Google Chrome stable 144+; другие
+Chromium-браузеры этим способом пока не поддерживаются.
 
 ---
 
@@ -202,13 +219,13 @@ npm run auth
 2. Скопируйте `deepseek-auth.json` на VPS:
 
 ```bash
-scp deepseek-auth.json user@your-vps:/opt/FreeDeepseekAPI/deepseek-auth.json
+scp deepseek-auth.json user@your-vps:/opt/DeepseekWebAPI/deepseek-auth.json
 ```
 
 3. На VPS импортируйте/проверьте файл и выставьте безопасные права:
 
 ```bash
-cd /opt/FreeDeepseekAPI
+cd /opt/DeepseekWebAPI
 npm run auth:import -- --input ./deepseek-auth.json
 npm run doctor -- --offline
 ```
@@ -237,35 +254,35 @@ Node.js 18+ (`node` в `/usr/bin` или `/usr/local/bin`).
 
 ```bash
 # 1. Пользователь и код
-sudo useradd --system --home /opt/FreeDeepseekAPI --shell /usr/sbin/nologin freedeepseek
-sudo git clone https://github.com/ForgetMeAI/FreeDeepseekAPI /opt/FreeDeepseekAPI
+sudo useradd --system --home /opt/DeepseekWebAPI --shell /usr/sbin/nologin freedeepseek
+sudo git clone https://github.com/ForgetMeAI/DeepseekWebAPI /opt/DeepseekWebAPI
 
 # 2. Секреты: auth-файл из `npm run auth` на домашнем ПК и ключ для клиентов
-sudo install -d -m 0750 -o root -g freedeepseek /etc/free-deepseek-api
-sudo install -m 0600 -o freedeepseek -g freedeepseek ./deepseek-auth.json /etc/free-deepseek-api/deepseek-auth.json
-openssl rand -hex 32 | sudo install -m 0600 -o freedeepseek -g freedeepseek /dev/stdin /etc/free-deepseek-api/proxy-api-key
+sudo install -d -m 0750 -o root -g freedeepseek /etc/deepseek-web-api
+sudo install -m 0600 -o freedeepseek -g freedeepseek ./deepseek-auth.json /etc/deepseek-web-api/deepseek-auth.json
+openssl rand -hex 32 | sudo install -m 0600 -o freedeepseek -g freedeepseek /dev/stdin /etc/deepseek-web-api/proxy-api-key
 
 # 3. Сервис
-sudo cp /opt/FreeDeepseekAPI/deploy/free-deepseek-api.service /etc/systemd/system/
+sudo cp /opt/DeepseekWebAPI/deploy/deepseek-web-api.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now free-deepseek-api
+sudo systemctl enable --now deepseek-web-api
 
 # 4. Проверка
 curl -fsS http://127.0.0.1:9655/readyz
-sudo -u freedeepseek env DEEPSEEK_AUTH_PATH=/etc/free-deepseek-api/deepseek-auth.json node /opt/FreeDeepseekAPI/scripts/doctor.js
-journalctl -u free-deepseek-api -f
+sudo -u freedeepseek env DEEPSEEK_AUTH_PATH=/etc/deepseek-web-api/deepseek-auth.json node /opt/DeepseekWebAPI/scripts/doctor.js
+journalctl -u deepseek-web-api -f
 ```
 
 - Сервис слушает только `127.0.0.1:9655` и требует ключ
   (`Authorization: Bearer <ключ>` или `x-api-key`). Ключ лежит в
-  `/etc/free-deepseek-api/proxy-api-key`.
+  `/etc/deepseek-web-api/proxy-api-key`.
 - Доступ снаружи — через reverse proxy с HTTPS (nginx/Caddy) или SSH-туннель.
   Если нужно слушать сеть напрямую, задайте `HOST=0.0.0.0` в
-  `/etc/free-deepseek-api/env` (туда же — любые `DEEPSEEK_*` настройки).
-- Обновление: `cd /opt/FreeDeepseekAPI && sudo git pull && sudo systemctl restart free-deepseek-api`.
+  `/etc/deepseek-web-api/env` (туда же — любые `DEEPSEEK_*` настройки).
+- Обновление: `cd /opt/DeepseekWebAPI && sudo git pull && sudo systemctl restart deepseek-web-api`.
 - Новый логин DeepSeek: положите файл той же командой, чтобы сохранить
   владельца и права, и перезапустите сервис:
-  `sudo install -m 0600 -o freedeepseek -g freedeepseek ./deepseek-auth.json /etc/free-deepseek-api/deepseek-auth.json && sudo systemctl restart free-deepseek-api`.
+  `sudo install -m 0600 -o freedeepseek -g freedeepseek ./deepseek-auth.json /etc/deepseek-web-api/deepseek-auth.json && sudo systemctl restart deepseek-web-api`.
 
 ---
 
@@ -280,7 +297,7 @@ journalctl -u free-deepseek-api -f
 1. Соберите локальный образ:
 
 ```bash
-podman build --format docker --tag localhost/free-deepseek-api:local --file Containerfile .
+podman build --format docker --tag localhost/deepseek-web-api:local --file Containerfile .
 ```
 
 2. Передайте DeepSeek auth и отдельный ключ proxy через Podman secrets:
@@ -303,14 +320,14 @@ printf '%s' "$PROXY_API_KEY" |
 
 ```bash
 podman run --detach \
-  --name free-deepseek-api \
+  --name deepseek-web-api \
   --publish 127.0.0.1:9655:9655 \
   --secret free-deepseek-auth,target=deepseek-auth.json,uid=1000,gid=1000,mode=0400 \
   --secret free-deepseek-proxy-key,target=proxy-api-key,uid=1000,gid=1000,mode=0400 \
   --read-only \
   --cap-drop=ALL \
   --security-opt=no-new-privileges \
-  localhost/free-deepseek-api:local
+  localhost/deepseek-web-api:local
 ```
 
 Внутри контейнера заранее выставлены `NON_INTERACTIVE=1`, `HOST=0.0.0.0` и
@@ -322,7 +339,7 @@ policy.
 4. Проверьте liveness, readiness аккаунта и защищённый endpoint:
 
 ```bash
-podman healthcheck run free-deepseek-api
+podman healthcheck run deepseek-web-api
 curl --fail http://127.0.0.1:9655/readyz
 curl --fail \
   -H "Authorization: Bearer $PROXY_API_KEY" \
@@ -336,15 +353,15 @@ curl --fail \
 не готов обслуживать запросы. Диагностика контейнера:
 
 ```bash
-podman logs free-deepseek-api
-podman inspect --format '{{.State.Health.Status}}' free-deepseek-api
+podman logs deepseek-web-api
+podman inspect --format '{{.State.Health.Status}}' deepseek-web-api
 ```
 
 Остановка и удаление контейнера вместе с сохранёнными Podman secrets:
 
 ```bash
-podman stop free-deepseek-api
-podman rm free-deepseek-api
+podman stop deepseek-web-api
+podman rm deepseek-web-api
 podman secret rm free-deepseek-auth free-deepseek-proxy-key
 unset PROXY_API_KEY
 ```
@@ -376,7 +393,7 @@ npm run doctor -- --offline
 
 ## ♻️ Session reuse и сброс чатов
 
-FreeDeepseekAPI не создаёт новый DeepSeek чат на каждый HTTP-запрос без причины. Логика такая:
+DeepseekWebAPI не создаёт новый DeepSeek чат на каждый HTTP-запрос без причины. Логика такая:
 
 - один `x-agent-session`, `session` или `user` → одна DeepSeek chat session;
 - если session id уже есть — proxy переиспользует его и продолжает chain через `parent_message_id`;
@@ -589,7 +606,7 @@ curl -X POST http://localhost:9655/v1/responses \
 
 ### Tool calling
 
-FreeDeepseekAPI принимает:
+DeepseekWebAPI принимает:
 
 - OpenAI `tools`;
 - Anthropic `tools`;
@@ -764,7 +781,7 @@ BASE_URL=http://127.0.0.1:9655 MODEL=deepseek-chat npm run test:live
 
 ## 📌 Статус проекта
 
-FreeDeepseekAPI — экспериментальный web-chat proxy для локального использования и интеграций. Он зависит от текущего контракта DeepSeek Web Chat, поэтому при изменениях на стороне DeepSeek может потребоваться обновление auth/session logic или model mapping.
+DeepseekWebAPI — экспериментальный web-chat proxy для локального использования и интеграций. Он зависит от текущего контракта DeepSeek Web Chat, поэтому при изменениях на стороне DeepSeek может потребоваться обновление auth/session logic или model mapping.
 
 Если что-то перестало работать:
 

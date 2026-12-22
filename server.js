@@ -180,7 +180,7 @@ function printBanner() {
 ██      ██   ██ ██      ██      ██   ██ ██      ██      ██      ██  ██
 ██      ██   ██ ███████ ███████ ██████  ███████ ███████ ███████ ██   ██
 
-   FreeDeepseekAPI — API-прокси для DeepSeek Web Chat
+   DeepseekWebAPI — API-прокси для DeepSeek Web Chat
    ${formatWatermark()}
 `);
 }
@@ -2291,7 +2291,7 @@ function extractScreenshotPaths(messages) {
     return paths;
 }
 
-const PROMPT_COMPACTION_MARKER = '\n\n[Earlier context compacted by FreeDeepseekAPI]\n\n';
+const PROMPT_COMPACTION_MARKER = '\n\n[Earlier context compacted by DeepseekWebAPI]\n\n';
 
 function truncatePromptMiddle(text, maxChars, headRatio = 0.35) {
     const value = String(text || '');
@@ -2585,7 +2585,7 @@ const server = http.createServer(async (req, res) => {
     // Health check
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
         const includePrivateStatus = !PROXY_API_KEY || isProxyAuthorized(req.headers.authorization, PROXY_API_KEY, req.headers['x-api-key']);
-        const health = { status: 'ok', service: 'FreeDeepseekAPI', watermark: FORGETMEAI_WATERMARK };
+        const health = { status: 'ok', service: 'DeepseekWebAPI', watermark: FORGETMEAI_WATERMARK };
         if (includePrivateStatus) Object.assign(health, {
             models: SUPPORTED_MODEL_IDS,
             unsupported_models: Object.keys(MODEL_CONFIGS).filter(id => !MODEL_CONFIGS[id].supported),
